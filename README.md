@@ -1,106 +1,127 @@
-# Cifrado Polialfabético de Vigenère con Tabula Recta en Python
+# Cifrado de Vigenère y criptoanálisis en Python
 
-[![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](https://www.python.org/)
-[![NumPy](https://img.shields.io/badge/NumPy-Supported-013243.svg)](https://numpy.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![CI](https://github.com/KevinAndrey96/python-vigenere-cipher-cryptanalysis/actions/workflows/ci.yml/badge.svg)](https://github.com/KevinAndrey96/python-vigenere-cipher-cryptanalysis/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14-3776AB)
+![Cobertura](https://img.shields.io/badge/cobertura-100%25-brightgreen)
+![mypy](https://img.shields.io/badge/mypy-strict-2A6DB2)
+[![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-yellow.svg)](LICENSE)
 
-Implementación didáctica del clásico **Cifrado de Vigenère** en Python mediante la construcción e indexación bidimensional de la **Tabula Recta** ($26 \times 26$) con **NumPy**. El proyecto ilustra el funcionamiento de los cifradores polialfabéticos por desplazamiento periódico sobre el alfabeto inglés tradicional.
+Implementación tipada y probada del **cifrado de Vigenère** con un **ataque de solo texto cifrado**: estima la longitud de la clave con el índice de coincidencia, recupera cada letra con una prueba de chi cuadrado contra las frecuencias del inglés o del español y devuelve la clave y el texto plano sin conocer nada más que el criptograma.
 
----
+## Contenido
 
-## 🔐 Fundamento Histórico y Teórico
+- [El cifrado](#el-cifrado)
+- [Cómo se rompe](#cómo-se-rompe)
+- [Uso](#uso)
+- [Arquitectura](#arquitectura)
+- [Pruebas y calidad](#pruebas-y-calidad)
+- [Historia del proyecto](#historia-del-proyecto)
 
-Descrito inicialmente por Giovan Battista Bellaso en 1553 y atribuido posteriormente a **Blaise de Vigenère** en 1586, este algoritmo fue considerado durante casi tres siglos como inexpugnable (*le chiffre indéchiffrable*).
+## El cifrado
 
-A diferencia de los cifrados monoalfabéticos (como el cifrado César), que pueden romperse de forma trivial mediante análisis de frecuencias de una sola letra, el cifrado de Vigenère utiliza una palabra clave repetida para alternar dinámicamente entre múltiples alfabetos de desplazamiento.
+Con el alfabeto de 26 letras numerado de 0 a 25 y una clave $K$ de longitud $m$, cada letra se desplaza según la letra de la clave que le corresponde:
 
-### 1. La Tabula Recta
+$$
+C_i = (P_i + K_{i \bmod m}) \bmod 26, \qquad P_i = (C_i - K_{i \bmod m}) \bmod 26.
+$$
 
-La **Tabula Recta** es una matriz cuadrada de $26 \times 26$ donde cada fila corresponde al alfabeto trasladado cíclicamente una posición hacia la izquierda con respecto a la fila precedente:
-
-```text
-    A B C D E F G H I J K L M N O P Q R S T U V W X Y Z
-A   A B C D E F G H I J K L M N O P Q R S T U V W X Y Z
-B   B C D E F G H I J K L M N O P Q R S T U V W X Y Z A
-C   C D E F G H I J K L M N O P Q R S T U V W X Y Z A B
-...
-Z   Z A B C D E F G H I J K L M N O P Q R S T U V W X Y
-```
-
-### 2. Formulación Matemática
-
-Sea $P = (P_0, P_1, \dots, P_{n-1})$ el mensaje claro y $K = (K_0, K_1, \dots, K_{m-1})$ la clave de longitud $m$, donde cada carácter se mapea a su valor numérico en $\mathbb{Z}_{26}$ ($A=0, B=1, \dots, Z=25$). La clave se repite periódicamente:
-
-$$K'_i = K_{i \pmod m}$$
-
-#### Cifrado
-
-Cada letra cifrada $C_i$ se calcula como la suma modular del carácter claro y el carácter clave:
-
-$$C_i \equiv (P_i + K'_i) \pmod{26}$$
-
-En la Tabula Recta, esto equivale a localizar la intersección entre la fila de la clave $K'_i$ y la columna del texto claro $P_i$.
-
-#### Descifrado
-
-El texto claro se recupera restando modularmente la clave al carácter cifrado:
-
-$$P_i \equiv (C_i - K'_i) \pmod{26}$$
-
-En la Tabula Recta, se localiza la fila de la clave $K'_i$, se busca en dicha fila la columna donde se encuentra el carácter cifrado $C_i$, y el encabezado superior de dicha columna revela el texto claro $P_i$.
-
----
-
-## 📂 Estructura del Repositorio
+El ejemplo del trabajo original de 2020 se reproduce exactamente:
 
 ```text
-vigenere/
-├── main.py          # Script interactivo de construccion de Tabula Recta, cifrado y descifrado
-├── Cifrado.png      # Captura de pantalla de ejecucion del cifrado en consola
-└── Descifrado.png   # Captura de pantalla de ejecucion del descifrado en consola
+texto plano  TOBEORNOTTOBETHATISTHEQUESTION
+clave        RELATIONSRELATIONSRELATIONSREL
+cifrado      KSMEHZBBLKSMEMPOGAJXSEJCSFLZSY
 ```
 
----
+Por defecto la salida conserva solo letras, como en el cifrado clásico. Con `preserve_format=True` se mantienen espacios, signos y mayúsculas, y la clave avanza solo sobre letras. Las tildes y la ñ se normalizan a su letra base (`á` pasa a `A`, `ñ` a `N`).
 
-## 🚀 Requisitos e Instalación
+## Cómo se rompe
 
-### Prerrequisitos
+**1. Longitud de la clave.** El índice de coincidencia es la probabilidad de que dos letras tomadas al azar del texto sean iguales:
 
-- **Python** (versión 3.8 o superior).
-- Biblioteca **NumPy**.
+$$
+IC = \frac{\sum_{j} n_j (n_j - 1)}{N (N - 1)}.
+$$
 
-### Instalación de Dependencias
+Vale cerca de 0.066 en inglés, 0.078 en español y $1/26 \approx 0.038$ en letras uniformes. Al dividir el criptograma en $m$ columnas (letras en las posiciones $i, i + m, i + 2m, \dots$), cada columna es un simple desplazamiento César y su IC sube al nivel del idioma solo cuando $m$ es la longitud correcta. Con el primer párrafo de *Historia de dos ciudades* cifrado con `RELATIONS`:
+
+| $m$ | 1 | 3 | 6 | 8 | **9** | 10 | 18 |
+| :-- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
+| IC medio | 0.041 | 0.048 | 0.050 | 0.042 | **0.073** | 0.042 | 0.075 |
+
+Los múltiplos del periodo puntúan igual o más alto, porque sus columnas son muestras más cortas de los mismos alfabetos. Por eso el algoritmo toma la mejor longitud y devuelve su menor divisor que conserva al menos el 90 % de su puntuación: 9 en lugar de 18 en este ejemplo, y 12 para `CRYPTOGRAPHY` sin caer en el divisor 6, que solo mezcla alfabetos.
+
+**2. Cada letra de la clave.** Para cada columna se prueban los 26 desplazamientos y se elige el que minimiza
+
+$$
+\chi^2(s) = \sum_{x} \frac{\big(O_x(s) - E_x\big)^2}{E_x},
+$$
+
+donde $O_x(s)$ es la frecuencia observada de la letra $x$ tras deshacer el desplazamiento $s$ y $E_x$ la esperada en el idioma elegido. Con unas pocas decenas de letras por columna el ataque recupera la clave completa.
+
+## Uso
+
+Requiere Python 3.12 o superior y [uv](https://docs.astral.sh/uv/).
 
 ```bash
-pip install numpy
+uv sync
+uv run vigenere encrypt -k LEMON "attack at dawn"
+# LXFOPVEFRNHR
+uv run vigenere encrypt -k kevin --keep-format "Ataquen al amanecer"
+# Kxvyhor vt nweimpov
+uv run vigenere decrypt -k LEMON LXFOPVEFRNHR
+# ATTACKATDAWN
+uv run vigenere encrypt -k MANCHA "$(cat tests/fixtures/don_quijote.txt)" | uv run vigenere crack -l es
+# clave: MANCHA
+# ENUNLUGARDELAMANCHADECUYONOMBRENOQUIEROACORDARME...
 ```
 
----
+Si se omite el texto, cada comando lo lee de la entrada estándar. `crack` acepta `--language en|es` y `--max-length` (20 por defecto). Una clave sin letras o un criptograma demasiado corto terminan con código 2 y un mensaje en la salida de error.
 
-## 💻 Guía de Uso
+Como librería:
 
-Ejecuta el script desde tu terminal:
+```python
+from vigenere import Language, crack, decrypt, encrypt, index_of_coincidence
+
+cifrado = encrypt("To be or not to be that is the question", "RELATIONS")
+decrypt(cifrado, "RELATIONS")          # 'TOBEORNOTTOBETHATISTHEQUESTION'
+index_of_coincidence(cifrado)          # cercano a 0.038 en textos largos
+
+resultado = crack(criptograma_largo, Language.SPANISH)
+resultado.key, resultado.plaintext, resultado.coincidence_by_length
+```
+
+## Arquitectura
+
+```text
+src/vigenere/
+  cipher.py          normalización, cifrado y descifrado
+  cryptanalysis.py   índice de coincidencia, longitud de clave, chi cuadrado, crack
+  cli.py             comandos encrypt, decrypt y crack
+tests/
+  fixtures/          textos de dominio público en inglés y español
+```
+
+Todas las funciones son puras y sin dependencias externas. Los errores de entrada se reportan con `InvalidKeyError` y `CryptanalysisError`, subclases de `ValueError`.
+
+## Pruebas y calidad
 
 ```bash
-python main.py
+uv run pytest --cov
+uv run ruff check src tests && uv run ruff format --check src tests
+uv run mypy
 ```
 
-### 1. Cifrado
+27 pruebas con cobertura del 100 % de líneas y ramas. Las pruebas basadas en propiedades con Hypothesis verifican que descifrar invierte al cifrar para textos y claves arbitrarios, con y sin formato. Las pruebas de criptoanálisis cifran el inicio de *Historia de dos ciudades* y de *Don Quijote* con claves de 5 a 12 letras y exigen recuperar la clave exacta y el texto completo. El pipeline de GitHub Actions ejecuta Ruff y mypy en modo estricto, las pruebas en Python 3.12, 3.13 y 3.14, una prueba de humo del comando instalado y la construcción del paquete con `twine check`.
 
-1. Selecciona la opción `1`.
-2. Introduce el texto claro (los espacios se omiten y las letras se normalizan a mayúsculas).
-3. Introduce la palabra clave (ejemplo: `RELATIONS`).
-4. El script generará e imprimirá la Tabula Recta de $26 \times 26$ en consola y mostrará el texto cifrado resultante.
+## Historia del proyecto
 
-### 2. Descifrado
+El proyecto nació en marzo de 2020 como un script interactivo para la clase de criptografía, que cifraba y descifraba con matrices de caracteres de NumPy. En 2026 se reescribió como un paquete tipado, sin dependencias, con el ataque de Friedman y chi cuadrado, soporte para español, una interfaz de línea de comandos y pruebas automatizadas; además se eliminó del historial el entorno virtual que se había versionado. El código original se conserva en el tag [`v0.1-python-coursework-2020`](https://github.com/KevinAndrey96/python-vigenere-cipher-cryptanalysis/tree/v0.1-python-coursework-2020).
 
-1. Selecciona la opción `2`.
-2. Introduce el texto cifrado.
-3. Introduce la misma palabra clave.
-4. El script consultará iterativamente la matriz y revelará el mensaje claro original.
+## Autor
 
----
+**Kevin Andrey Herrera Silva** · [GitHub](https://github.com/KevinAndrey96)
 
-## 📄 Licencia
+## Licencia
 
-Distribuido bajo la Licencia MIT. Consulta el archivo `LICENSE` para más información.
+Distribuido bajo la [licencia MIT](LICENSE).
